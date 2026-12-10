@@ -8,6 +8,7 @@ pub fn lib() {
     let out_dir = env::var("OUT_DIR").unwrap();
 
     build
+        .define("WINDIVERT_STATIC", None)
         .out_dir(&out_dir)
         .include(r#"vendor\include"#)
         .file(r#"vendor\dll\windivert.c"#);
