@@ -1,10 +1,6 @@
 mod blocking;
 
-use std::{
-    ffi::{c_void, CString},
-    marker::PhantomData,
-    mem::MaybeUninit,
-};
+use std::{ffi::CString, marker::PhantomData, mem::MaybeUninit};
 
 use crate::layer;
 use crate::prelude::*;
@@ -15,12 +11,9 @@ use windows::{
     core::{Error as WinError, Result as WinResult, PCSTR},
     Win32::{
         Foundation::{GetLastError, HANDLE},
-        System::{
-            Services::{
-                CloseServiceHandle, ControlService, OpenSCManagerA, OpenServiceA,
-                SC_MANAGER_ALL_ACCESS, SERVICE_CONTROL_STOP, SERVICE_STATUS,
-            },
-            Threading::{CreateEventA, TlsAlloc, TlsGetValue, TlsSetValue},
+        System::Services::{
+            CloseServiceHandle, ControlService, OpenSCManagerA, OpenServiceA,
+            SC_MANAGER_ALL_ACCESS, SERVICE_CONTROL_STOP, SERVICE_STATUS,
         },
     },
 };
@@ -29,7 +22,6 @@ use windows::{
 #[non_exhaustive]
 pub struct WinDivert<L: layer::WinDivertLayerTrait> {
     handle: HANDLE,
-    _tls_idx: u32,
     _layer: PhantomData<L>,
 }
 
@@ -43,7 +35,6 @@ impl<L: layer::WinDivertLayerTrait> WinDivert<L> {
         flags: WinDivertFlags,
     ) -> Result<Self, WinDivertError> {
         let filter = CString::new(filter)?;
-        let windivert_tls_idx = unsafe { TlsAlloc() };
         let handle = unsafe { sys::WinDivertOpen(filter.as_ptr(), layer, priority, flags) };
         if handle.is_invalid() {
             let open_err = WinDivertOpenError::try_from(std::io::Error::last_os_error())?;
@@ -51,22 +42,9 @@ impl<L: layer::WinDivertLayerTrait> WinDivert<L> {
         } else {
             Ok(Self {
                 handle,
-                _tls_idx: windivert_tls_idx,
                 _layer: PhantomData::<L>,
             })
         }
-    }
-
-    pub(crate) fn _get_event(tls_idx: u32) -> Result<HANDLE, WinDivertError> {
-        let mut event = HANDLE::default();
-        unsafe {
-            event.0 = TlsGetValue(tls_idx) as isize;
-            if event.is_invalid() {
-                event = CreateEventA(None, false, false, None)?;
-                TlsSetValue(tls_idx, Some(event.0 as *mut c_void));
-            }
-        }
-        Ok(event)
     }
 
     /// Methods that allows to query the driver for parameters.
